@@ -1,5 +1,11 @@
 // Standalone WanOS Album - shared helpers extracted from WanOS desktop
 const $ = s => document.querySelector(s);
+function escapeHTML(text) {
+  return String(text).replace(/[&<>\"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '\"': "&quot;" }[ch]));
+}
+function escapeAttr(text) {
+  return escapeHTML(text).replace(/'/g, "&#39;");
+}
 let floatingWindowZ = 2147483200;
 let tunnelInfo = null;
 let pendingSharePath = "";
@@ -1384,3 +1390,50 @@ function installMinimizeButtons() {
 function isMobileLayout(){ return window.matchMedia("(max-width:720px)").matches; }
 
 function clamp(v,min,max){ return Math.max(min,Math.min(max,v)); }
+
+async function openPathPicker(targetSelector, title, hint, options = {}) {
+  const input = targetSelector ? $(targetSelector) : null;
+  let cur = String(options.startPath || (input && input.value) || "/").trim() || "/";
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;z-index:2147483640;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center";
+  box.innerHTML = '<div style="width:min(620px,92vw);max-height:76vh;background:#fff;border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.2);display:flex;flex-direction:column;overflow:hidden;font-size:14px">' +
+    '<div style="padding:16px 20px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center"><strong>' + escapeHTML(title || "选择文件夹") + '</strong><button type="button" data-x="close" style="border:0;background:none;font-size:20px;cursor:pointer">&times;</button></div>' +
+    '<div style="padding:10px 20px;border-bottom:1px solid #eee"><input data-x="path" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #ddd;border-radius:8px" value="' + escapeAttr(cur) + '"></div>' +
+    '<div data-x="list" style="flex:1;overflow:auto;padding:8px 20px;min-height:180px"></div>' +
+    '<div style="padding:12px 20px;border-top:1px solid #eee;display:flex;justify-content:flex-end;gap:8px"><button type="button" data-x="cancel" style="padding:8px 14px;border:1px solid #ddd;border-radius:8px;background:#fff;cursor:pointer">取消</button><button type="button" data-x="select" style="padding:8px 14px;border:0;border-radius:8px;background:#1677ff;color:#fff;cursor:pointer">选择当前文件夹</button></div></div>';
+  document.body.append(box);
+  const listEl = box.querySelector('[data-x="list"]');
+  const pathEl = box.querySelector('[data-x="path"]');
+  const close = () => box.remove();
+  async function navigate(p) {
+    cur = String(p || "/").trim() || "/";
+    pathEl.value = cur;
+    listEl.textContent = "正在读取目录。";
+    try {
+      const data = await api("/api/list?path=" + encodeURIComponent(cur));
+      const items = (data.items || []).filter(it => it.dir);
+      listEl.innerHTML = "";
+      if (!items.length) listEl.textContent = "当前目录没有子文件夹。";
+      items.forEach(it => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = "\U0001f4c1 " + (it.name || it.path);
+        b.style.cssText = "display:block;width:100%;text-align:left;padding:8px 10px;border:0;background:none;border-radius:6px;cursor:pointer";
+        b.onmouseenter = () => b.style.background = "#f3f6fb";
+        b.onmouseleave = () => b.style.background = "";
+        b.onclick = () => navigate(it.path);
+        listEl.append(b);
+      });
+    } catch (e) { listEl.textContent = "读取目录失败：" + (e && e.message || e); }
+  }
+  box.querySelector('[data-x="close"]').onclick = close;
+  box.querySelector('[data-x="cancel"]').onclick = close;
+  pathEl.onkeydown = e => { if (e.key === "Enter") navigate(pathEl.value); };
+  box.querySelector('[data-x="select"]').onclick = () => {
+    const chosen = pathEl.value.trim();
+    if (input) input.value = chosen;
+    if (typeof options.onSelect === "function") options.onSelect(chosen);
+    close();
+  };
+  await navigate(cur);
+}

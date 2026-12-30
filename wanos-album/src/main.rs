@@ -176,6 +176,8 @@ mod tests {
         assert_eq!(ALBUM_JS.contains("openAppAddDialog"), false);
         assert!(!ALBUM_CSS.contains("/css/icons/"));
         assert!(ALBUM_JS.contains(r##"if ($("#musicAudio"))"##));
+        assert!(COMMON_JS.contains("function escapeHTML"));
+        assert!(COMMON_JS.contains("async function openPathPicker"));
     }
 
     #[test]
