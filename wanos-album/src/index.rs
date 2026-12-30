@@ -423,9 +423,13 @@ impl Index {
             .ok().flatten().and_then(|r| r[0].parse::<i64>().ok()).unwrap_or(0);
         let last = db.query_one("SELECT value FROM meta WHERE key='last_indexed'")
             .ok().flatten().map(|r| r[0].clone()).unwrap_or_default();
+        let last_json = match last.parse::<i64>() {
+            Ok(n) => n.to_string(),
+            Err(_) => if last.is_empty() { "0".to_string() } else { jstr(&last) },
+        };
         format!(
             "{{\"ok\":true,\"indexed\":{},\"media\":{},\"directories\":{},\"cached_thumbnails\":{},\"last_indexed\":{},\"sizes\":[320,1080],\"quality\":{},\"db\":{}}}",
-            indexed, media, dirs, thumbs, sql_str(&last), THUMB_QUALITY,
+            indexed, media, dirs, thumbs, last_json, THUMB_QUALITY,
             jstr(&media::web_path_of(&self.db_path, fs_root))
         )
     }
@@ -447,6 +451,18 @@ mod tests {
         assert!(tables.contains(&"meta".to_string()));
         assert_eq!(sql_str("a'b"), "'a''b'");
         drop(db);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn status_json_is_valid_json() {
+        let dir = std::env::temp_dir().join(format!("wa_status_test_{}", now_secs()));
+        let idx = Index::new(&dir).unwrap();
+        let s = idx.status_json(&dir, &dir);
+        assert!(s.starts_with("{\"ok\":true,"), "{}", s);
+        assert!(!s.contains('\''), "{}", s);
+        let pos = s.find("\"last_indexed\":").unwrap() + "\"last_indexed\":".len();
+        assert!(s[pos..].chars().next().unwrap().is_ascii_digit(), "{}", s);
         let _ = fs::remove_dir_all(&dir);
     }
 
