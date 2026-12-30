@@ -14,14 +14,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compile and run unit tests
+      - name: Compile and run photoalbum unit tests
         run: |
           set -euxo pipefail
           rustc --edition 2021 --test src/main.rs -o /tmp/photoalbum_tests
           /tmp/photoalbum_tests --quiet
+      - name: Compile and run wanos-album unit tests
+        run: |
+          set -euxo pipefail
+          rustc --edition 2021 --test wanos-album/src/main.rs -o /tmp/wanos_album_tests
+          /tmp/wanos_album_tests --quiet
+      - name: Check extracted frontend JavaScript syntax
+        run: |
+          set -euxo pipefail
+          node --check wanos-album/web/js/common.js
+          node --check wanos-album/web/js/album.js
 
   build:
-    name: Build ${{ matrix.output }}
+    name: Build photoalbum ${{ matrix.output }}
     needs: test
     runs-on: ubuntu-latest
     strategy:
@@ -58,9 +68,47 @@ jobs:
           path: dist/${{ matrix.output }}
           if-no-files-found: error
 
+  build-wanos-album:
+    name: Build wanos-album ${{ matrix.output }}
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - box: wanos (玩客云 S805 / armv7l)
+            target: armv7-unknown-linux-musleabihf
+            output: wanos_album_wanos_armv7
+          - box: hinas (比特米盒 S905X / aarch64)
+            target: aarch64-unknown-linux-musl
+            output: wanos_album_hinas_aarch64
+          - box: wojiayun (我家云 L1 Pro RK3328 / aarch64)
+            target: aarch64-unknown-linux-musl
+            output: wanos_album_wojiayun_aarch64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Rust target
+        run: rustup target add ${{ matrix.target }}
+      - name: Build static binary for ${{ matrix.box }}
+        run: |
+          set -euxo pipefail
+          mkdir -p dist
+          rustc --edition 2021 -O -C strip=symbols -C linker=rust-lld \
+            -C link-self-contained=yes \
+            --target ${{ matrix.target }} wanos-album/src/main.rs -o dist/${{ matrix.output }}
+          file dist/${{ matrix.output }}
+          ls -lh dist/${{ matrix.output }}
+          test $(stat -c%s dist/${{ matrix.output }}) -gt 200000
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.output }}
+          path: dist/${{ matrix.output }}
+          if-no-files-found: error
+
   release:
     name: Publish combined Release
-    needs: build
+    needs: [build, build-wanos-album]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
@@ -73,6 +121,7 @@ jobs:
           set -euxo pipefail
           ls -lh dist
           for f in dist/*; do file "$f"; test -s "$f"; done
+          test $(ls dist/* | wc -l) -eq 6
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -80,7 +129,7 @@ jobs:
           set -euo pipefail
           SHORT_SHA="${GITHUB_SHA::7}"
           TAG="v1.0-${SHORT_SHA}"
-          NOTES=$(printf 'photoalbum（Rust 版海纳思相册后端，沿用原前端）三盒子构建产物，commit %s：\n- photoalbum_wanos_armv7：玩客云 wanos（S805 / armv7l），armv7-unknown-linux-musleabihf 静态二进制\n- photoalbum_hinas_aarch64：比特米盒 HiNAS（S905X / aarch64），aarch64-unknown-linux-musl 静态二进制\n- photoalbum_wojiayun_aarch64：我家云 L1 Pro（RK3328 / aarch64），aarch64-unknown-linux-musl 静态二进制（与 hinas 同架构，二进制等价）\n\n用法：--bind 0.0.0.0 --port 8084 --data /opt/album [--uploads /mnt/sda1/photos]\n密码文件为 <data>/password.hash（兼容原 Go bcrypt $2a$ 哈希），相册根目录默认 <data>/uploads，可用 --uploads 指定外置照片目录，支持相册内递归列出子目录照片。\n' "$SHORT_SHA")
+          NOTES=$(printf 'photoalbum 仓库三盒子构建产物（同一 Release 按文件名区分），commit %s：\n\n【photoalbum — HiNAS /opt/album/photoalbum 的 Rust 重写，沿用原前端】\n- photoalbum_wanos_armv7：玩客云 wanos（S805 / armv7l），armv7-unknown-linux-musleabihf 静态二进制\n- photoalbum_hinas_aarch64：比特米盒 HiNAS（S905X / aarch64），aarch64-unknown-linux-musl 静态二进制\n- photoalbum_wojiayun_aarch64：我家云 L1 Pro（RK3328 / aarch64），aarch64-unknown-linux-musl 静态二进制\n用法：--bind 0.0.0.0 --port 8084 --data /opt/album [--uploads /mnt/sda1/photos]\n密码文件为 <data>/password.hash（兼容原 Go bcrypt $2a$ 哈希），相册根目录默认 <data>/uploads，可用 --uploads 指定外置照片目录，支持相册内递归列出子目录照片。\n\n【wanos-album — WanOS /?app=album 相册前端迁移 + Rust 零依赖后端重写】\n- wanos_album_wanos_armv7：玩客云 wanos（S805 / armv7l），armv7-unknown-linux-musleabihf 静态二进制\n- wanos_album_hinas_aarch64：比特米盒 HiNAS（S905X / aarch64），aarch64-unknown-linux-musl 静态二进制\n- wanos_album_wojiayun_aarch64：我家云 L1 Pro（RK3328 / aarch64），aarch64-unknown-linux-musl 静态二进制\n用法：--bind 0.0.0.0 --port 8085 --data /opt/wanos-album [--root /] [--album-path /path]\n前端与 31 个 PNG 图标全部内嵌，零外部静态文件依赖；实现 /api/search、/api/thumbnail、/api/download、/api/upload、/api/albums*、/api/album-favorites、/api/album-duplicates、/api/trash/*、/api/share/*、/api/delete 等 WanOS 相册接口，元数据持久化于 <data>/*.json。\n' "$SHORT_SHA")
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
