@@ -118,7 +118,7 @@ jobs:
           #!/usr/bin/env bash
           args=()
           for a in "\$@"; do
-            case "\$a" in -nodefaultlibs) ;; *) args+=("\$a") ;; esac
+            case "\$a" in -nodefaultlibs|-Wl,--fix-cortex-a53-843419) ;; *) args+=("\$a") ;; esac
           done
           exec "$ZIG_BIN" cc -target "$ZT" -static "\${args[@]}"
           EOF
