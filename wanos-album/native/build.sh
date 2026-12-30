@@ -9,7 +9,7 @@ TARGET="${TARGET:-}"
 mkdir -p "$OUT"
 if [ -n "$TARGET" ]; then
   case "$TARGET" in
-    armv7-unknown-linux-musleabihf) ZT=armv7-linux-musleabihf ;;
+    armv7-unknown-linux-musleabihf) ZT=arm-linux-musleabihf ;;
     aarch64-unknown-linux-musl) ZT=aarch64-linux-musl ;;
     *) ZT="$TARGET" ;;
   esac
