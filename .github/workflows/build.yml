@@ -97,26 +97,34 @@ jobs:
       - uses: actions/checkout@v4
       - name: Setup Rust target
         run: rustup target add ${{ matrix.target }}
-      - name: Install zig for cross-compiling native C objects
+      - name: Install zig for cross-compiling native C objects and linking
         run: |
           set -euxo pipefail
           ZIG_VERSION=0.13.0
           curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz" -o /tmp/zig.tar.xz
           tar -xJf /tmp/zig.tar.xz -C /tmp
           echo "/tmp/zig-linux-x86_64-${ZIG_VERSION}" >> "$GITHUB_PATH"
+          echo "ZIG_BIN=/tmp/zig-linux-x86_64-${ZIG_VERSION}/zig" >> "$GITHUB_ENV"
       - name: Compile native SQLite + thumbnail objects for ${{ matrix.target }}
         env:
-          CC: zig cc
           TARGET: ${{ matrix.target }}
         run: |
           set -euxo pipefail
-          bash wanos-album/native/build.sh dist/native
+          case "$TARGET" in
+            armv7-unknown-linux-musleabihf) ZT=arm-linux-musleabihf ;;
+            aarch64-unknown-linux-musl) ZT=aarch64-linux-musl ;;
+            *) ZT="$TARGET" ;;
+          esac
+          echo "ZIG_TARGET=$ZT" >> "$GITHUB_ENV"
+          CC="$ZIG_BIN cc" bash wanos-album/native/build.sh dist/native
           file dist/native/*.o
       - name: Build static binary for ${{ matrix.box }}
         run: |
           set -euxo pipefail
-          rustc --edition 2021 -O -C strip=symbols -C linker=rust-lld \
-            -C link-self-contained=yes \
+          rustc --edition 2021 -O -C strip=symbols \
+            -C linker="$ZIG_BIN" -C link-self-contained=no \
+            -C link-arg=cc -C link-arg=-target -C link-arg="$ZIG_TARGET" \
+            -C link-arg=-static \
             --target ${{ matrix.target }} \
             -C link-arg=dist/native/sqlite3.o \
             -C link-arg=dist/native/wa_native.o \
