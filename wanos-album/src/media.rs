@@ -99,14 +99,11 @@ pub(crate) fn resolve_path(raw: &str, root: &Path) -> Result<PathBuf, &'static s
     Ok(resolved)
 }
 
-pub(crate) fn web_path_of(abs: &Path, root: &Path) -> String {
-    let rel = if root.as_os_str().is_empty() || root == Path::new("/") {
-        abs.strip_prefix("/").unwrap_or(abs)
-    } else {
-        abs.strip_prefix(root).unwrap_or(abs)
-    };
-    let s = rel.to_string_lossy().replace('\\', "/");
-    if s.is_empty() { "/".into() } else { format!("/{}", s) }
+pub(crate) fn web_path_of(abs: &Path, _root: &Path) -> String {
+    // Always expose canonical absolute Unix paths so search/thumbnail/download/share
+    // references remain consistent regardless of the --root sandbox boundary.
+    let s = abs.to_string_lossy().replace('\\', "/");
+    if s.starts_with('/') { s } else { format!("/{}", s) }
 }
 
 fn mod_time(p: &Path) -> String {

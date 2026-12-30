@@ -192,6 +192,7 @@ mod tests {
         assert_eq!(media::clean_web_path("relative/path"), None);
         assert!(media::resolve_path("/mnt/data", Path::new("/mnt")).is_ok());
         assert!(media::resolve_path("/etc/passwd", Path::new("/mnt")).is_err());
+        assert_eq!(media::web_path_of(Path::new("/mnt/sda1/photos/a.jpg"), Path::new("/mnt/sda1")), "/mnt/sda1/photos/a.jpg");
     }
 
     #[test]
