@@ -38,17 +38,7 @@ impl Gallery {
     pub fn images(&self, album: &str) -> Result<Vec<String>, String> {
         let dir = self.album_dir(album)?;
         let mut names = Vec::new();
-        for entry in fs::read_dir(&dir).map_err(|_| "目标相册不存在".to_string())? {
-            let entry = match entry { Ok(e) => e, Err(_) => continue };
-            let path = entry.path();
-            if path.is_file() {
-                if let Some(name) = entry.file_name().to_str() {
-                    if is_image_name(name) && !name.starts_with('.') {
-                        names.push(name.to_string());
-                    }
-                }
-            }
-        }
+        collect_images(&dir, "", &mut names, 0);
         names.sort();
         Ok(names)
     }
@@ -90,7 +80,7 @@ impl Gallery {
 
     pub fn delete_image(&self, album: &str, image: &str) -> Result<(), &'static str> {
         validate_segment(album)?;
-        validate_segment(image)?;
+        validate_rel_image(image)?;
         if !is_image_name(image) {
             return Err("文件格式不支持");
         }
@@ -129,7 +119,7 @@ impl Gallery {
 
     pub fn read_image(&self, album: &str, image: &str) -> Result<(Vec<u8>, &'static str), &'static str> {
         validate_segment(album)?;
-        validate_segment(image)?;
+        validate_rel_image(image)?;
         if !is_image_name(image) {
             return Err("文件格式不支持");
         }
@@ -150,8 +140,61 @@ impl Gallery {
 
     fn image_path(&self, album: &str, image: &str) -> Result<PathBuf, &'static str> {
         let dir = self.album_dir(album)?;
-        Ok(dir.join(image))
+        validate_rel_image(image)?;
+        let path = dir.join(image);
+        // Prevent symlink escape outside the album directory.
+        if let (Ok(base), Ok(target)) = (fs::canonicalize(&dir), fs::canonicalize(&path)) {
+            if !target.starts_with(&base) {
+                return Err("非法路径");
+            }
+        }
+        Ok(path)
     }
+}
+
+fn collect_images(dir: &Path, prefix: &str, out: &mut Vec<String>, depth: usize) {
+    if depth > 16 {
+        return;
+    }
+    let entries = match fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(_) => return,
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let os_name = entry.file_name();
+        let name = match os_name.to_str() {
+            Some(n) => n,
+            None => continue,
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        if path.is_dir() {
+            let sub = if prefix.is_empty() {
+                name.to_string()
+            } else {
+                format!("{}/{}", prefix, name)
+            };
+            collect_images(&path, &sub, out, depth + 1);
+        } else if path.is_file() && is_image_name(name) {
+            out.push(if prefix.is_empty() {
+                name.to_string()
+            } else {
+                format!("{}/{}", prefix, name)
+            });
+        }
+    }
+}
+
+fn validate_rel_image(s: &str) -> Result<(), &'static str> {
+    if s.is_empty() || s.starts_with('/') || s.ends_with('/') || s.contains('\\') || s.contains('\0') {
+        return Err("非法路径");
+    }
+    for part in s.split('/') {
+        validate_segment(part)?;
+    }
+    Ok(())
 }
 
 fn validate_segment(s: &str) -> Result<(), &'static str> {
@@ -216,8 +259,31 @@ mod tests {
         assert!(validate_segment("..").is_err());
         assert!(validate_segment("a/b").is_err());
         assert!(validate_segment("a\\b").is_err());
+        assert!(validate_rel_image("08/IMG_001.jpg").is_ok());
+        assert!(validate_rel_image("2022/08/IMG_001.jpg").is_ok());
+        assert!(validate_rel_image("../etc/passwd.jpg").is_err());
+        assert!(validate_rel_image("/etc/passwd.jpg").is_err());
+        assert!(validate_rel_image("a//b.jpg").is_err());
+        assert!(validate_rel_image("a\\b.jpg").is_err());
         assert!(is_image_name("A.JPG"));
         assert!(!is_image_name("a.txt"));
+    }
+
+    #[test]
+    fn recursive_images() {
+        let root = std::env::temp_dir().join(format!("pa_recursive_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let album = root.join("2022");
+        fs::create_dir_all(album.join("08")).unwrap();
+        fs::create_dir_all(album.join("09")).unwrap();
+        fs::write(album.join("a.jpg"), b"x").unwrap();
+        fs::write(album.join("08/IMG_1.jpg"), b"x").unwrap();
+        fs::write(album.join("09/IMG_2.png"), b"x").unwrap();
+        fs::write(album.join("09/notes.txt"), b"x").unwrap();
+        let g = Gallery::new(&root).unwrap();
+        assert_eq!(g.images("2022").unwrap(), vec!["08/IMG_1.jpg", "09/IMG_2.png", "a.jpg"]);
+        assert!(g.images("..").is_err());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
