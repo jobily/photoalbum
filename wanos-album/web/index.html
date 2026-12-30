@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WanOS 相册</title>
+<link rel="icon" href="icons/album.png">
+<link rel="stylesheet" href="css/album.css">
+</head>
+<body>
+  <div id="albumDialog" class="dialog hidden">
+    <div class="dialog-box album-box">
+      <div class="dialog-head"><strong>相册</strong><button id="albumCloseBtn">X</button></div>
+      <div class="dialog-body">
+        <div class="album-app">
+          <div id="albumSelectBar" class="album-select-bar hidden">
+            <button id="albumClearSelectionBtn" class="album-select-close" type="button" title="取消选择">X</button>
+            <strong id="albumSelectText">已选择 0 项内容</strong>
+            <span></span>
+            <button id="albumShareSelectedBtn" type="button">分享</button>
+            <button id="albumAddSelectedBtn" type="button">添加到相册</button>
+            <button id="albumDownloadSelectedBtn" type="button">下载</button>
+            <button id="albumDeleteSelectedBtn" type="button">删除</button>
+          </div>
+          <aside class="album-side">
+            <div class="album-brand"><span class="album-brand-icon"></span><span>WanOS 相册</span></div>
+            <div class="album-side-section">
+              <button class="album-nav active" data-album-view="library"><span class="album-side-ico album-ico-gallery">▦</span><span>图库</span><span id="albumLibraryCount" class="album-side-count">0</span></button>
+              <button class="album-nav" data-album-view="folders"><span class="album-side-ico album-ico-folder">▣</span><span>文件夹</span><span id="albumFolderCount" class="album-side-count">0</span></button>
+              <button class="album-nav" data-album-view="albums"><span class="album-side-ico album-ico-album">▤</span><span>相册</span><span id="albumCollectionCount" class="album-side-count">0</span></button>
+              <button class="album-nav" data-album-view="favorites"><span class="album-side-ico album-ico-favorite">☆</span><span>收藏</span><span id="albumFavoriteCount" class="album-side-count">0</span></button>
+              <button class="album-nav" data-album-view="recent"><span class="album-side-ico album-ico-time">◷</span><span>最近添加</span><span id="albumRecentCount" class="album-side-count">0</span></button>
+              <button class="album-nav" data-album-view="people"><span class="album-side-ico album-ico-people"></span><span>&#x4EBA;&#x7269;</span><span id="albumPeopleCount" class="album-side-count">0</span></button>
+              <button class="album-nav" data-album-view="places"><span class="album-side-ico album-ico-places"></span><span>&#x5730;&#x70B9;</span><span id="albumPlaceCount" class="album-side-count">0</span></button>
+              <button class="album-nav" data-album-view="tags"><span class="album-side-ico album-ico-tags"></span><span>&#x6807;&#x7B7E;</span><span id="albumTagCount" class="album-side-count">0</span></button>
+              <button class="album-nav" data-album-view="smartCategories"><span class="album-side-ico album-ico-smart"></span><span>&#x667A;&#x80FD;&#x5206;&#x7C7B;</span><span id="albumSmartCount" class="album-side-count">0</span></button>
+              <button class="album-nav" data-album-view="mediaTypes"><span class="album-side-ico album-ico-media">▦</span><span>媒体类型</span><span id="albumMediaCount" class="album-side-count">0</span></button>
+              <button class="album-nav" data-album-view="duplicates"><span class="album-side-ico album-ico-duplicate">&#x22A1;</span><span>&#x68C0;&#x67E5;&#x91CD;&#x590D;&#x7167;&#x7247;</span><span id="albumDuplicateCount" class="album-side-count">0</span></button>
+              <button class="album-nav" data-album-view="trash"><span class="album-side-ico album-ico-trash">&#x2672;</span><span>&#x56DE;&#x6536;&#x7AD9;</span><span id="albumTrashCount" class="album-side-count">0</span></button>
+              <button class="album-nav" data-album-view="shares"><span class="album-side-ico album-ico-share">↗</span><span>共享</span><span id="albumShareCount" class="album-side-count">0</span></button></div>
+            <div class="album-side-title">管理</div>
+            <div class="album-side-section"><button class="album-nav" data-album-view="settings"><span class="album-side-ico album-ico-settings">⚙</span><span>设置</span><span></span></button></div>
+            <div class="album-side-spacer"></div>
+            <div class="album-side-card"><strong>相册目录</strong><span id="albumCurrentPath">当前未设置扫描目录</span></div>
+          </aside>
+          <main class="album-main">
+            <div class="album-top">
+              <button id="albumMenuBtn" class="ghost album-menu-btn" type="button" title="菜单">菜单</button>
+              <label class="album-search"><input id="albumSearchInput" placeholder="搜索照片、文件夹、人物、地点" autocomplete="off"><button id="albumSearchFilterBtn" class="album-search-filter" type="button" title="筛选">筛选</button></label>
+              <div class="album-top-title"><strong id="albumTopTitle">图库</strong><span id="albumTopSub">正在准备相册。</span></div>
+              <button id="albumSettingsBtn" class="ghost" title="目录">目录</button>
+              <button id="albumRefreshBtn" class="ghost" title="刷新">刷新</button>
+              <button id="albumClosePageBtn" class="ghost" title="关闭">关闭</button>
+            </div>
+            <div id="albumContent" class="album-content">
+              <section class="album-hero"><div><h2 id="albumHeroTitle">图库</h2><p id="albumHeroSub">自动聚合设备里的照片。</p></div><div class="album-hero-actions"><button id="albumCreateBtn" class="ghost">创建相册</button><button id="albumUploadBtn" class="primary">上传</button><div class="album-stat-row"><div class="album-stat"><b id="albumPhotoStat">0</b><span>照片</span></div><div class="album-stat"><b id="albumSizeStat">0 B</b><span>总大小</span></div></div></div></section>
+              <section id="albumLibraryView" class="album-view active"><div id="albumTimeRail" class="album-time-rail hidden"></div><div id="albumTimeline" class="album-timeline"><div class="album-empty">正在读取相册。</div></div></section>
+              <section id="albumFoldersView" class="album-view"><div id="albumFolders" class="album-folder-list"></div></section>
+              <section id="albumCollectionsView" class="album-view"><div id="albumCollections" class="album-collections"></div></section>
+              <section id="albumPeopleView" class="album-view"><div id="albumPeople" class="album-ai-grid"></div></section>
+              <section id="albumPlacesView" class="album-view"><div id="albumPlaces" class="album-ai-grid"></div></section>
+              <section id="albumTagsView" class="album-view"><div id="albumTags" class="album-ai-grid"></div></section>
+              <section id="albumSmartCategoriesView" class="album-view"><div id="albumSmartCategories" class="album-ai-grid"></div></section>
+              <section id="albumMediaTypesView" class="album-view"><div id="albumMediaTypes" class="album-media-types"></div></section>
+              <section id="albumSharesView" class="album-view"><div id="albumShares" class="album-share-list"></div></section>
+              <section id="albumDuplicatesView" class="album-view"><div id="albumDuplicates" class="album-utility-panel"></div></section>
+              <section id="albumTrashView" class="album-view"><div id="albumTrash" class="album-utility-panel"></div></section>
+              <section id="albumSettingsView" class="album-view"><div class="album-empty">请通过右上角设置按钮打开相册设置。</div></section>
+            </div>
+            <div id="albumStatus" class="album-status">正在准备相册。</div>
+          </main>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="albumSettingsDialog" class="dialog hidden">
+    <div class="album-settings-backdrop" id="albumSettingsBackdrop"></div>
+    <div class="album-settings-modal" role="dialog" aria-modal="true" aria-labelledby="albumSettingsTitle">
+      <aside class="album-settings-side">
+        <button class="album-settings-nav active" data-album-settings-tab="folders" type="button"><span>▣</span><strong>文件夹管理</strong></button>
+        <button class="album-settings-nav" data-album-settings-tab="ai" type="button"><span>✦</span><strong>AI 设置</strong></button>
+        <button class="album-settings-nav album-settings-collapse" id="albumSettingsCloseSideBtn" type="button"><span>≪</span><strong>收起</strong></button>
+      </aside>
+      <main class="album-settings-main">
+        <div class="album-settings-head">
+          <div><h2 id="albumSettingsTitle">文件夹管理</h2><p id="albumSettingsDesc">请选择需要添加到相册的文件夹，添加后将自动扫描文件夹中的照片。</p></div>
+          <button id="albumSettingsCloseBtn" class="album-settings-icon-btn" type="button" title="关闭">关闭</button>
+        </div>
+        <section class="album-settings-panel active" data-album-settings-panel="folders">
+          <div class="album-settings-actions"><button id="albumInlineReloadBtn" class="album-settings-soft" type="button">立即扫描</button><button id="albumPathPickBtn" class="album-settings-soft" type="button">添加文件夹</button></div>
+          <div class="album-settings-card album-folder-setting-card">
+            <span class="album-folder-setting-icon"></span>
+            <div><strong id="albumSettingsPathName">未设置目录</strong><p><span id="albumSettingsPathText">当前未设置扫描目录</span></p></div>
+            <div class="album-folder-setting-actions"><button id="albumPathClearBtn" class="album-settings-icon-small" type="button" title="清空目录">清空</button><button id="albumInlinePickBtn" class="album-settings-icon-small edit" type="button" title="选择目录">编辑</button></div>
+          </div>
+          <div class="album-settings-card album-settings-form-card">
+            <label for="albumPathInput">手动填写扫描目录</label>
+            <div class="album-settings-input-row"><input id="albumPathInput" placeholder="请选择照片/视频所在目录，例如 /mnt/sda2/照片" autocomplete="off"><button id="albumSettingsSaveBtn" class="album-settings-primary" type="button">保存</button></div>
+            <p id="albumSettingsMsg" class="album-settings-msg">设置后相册会默认加载这个目录。</p>
+          </div>
+        </section>
+        <section class="album-settings-panel" data-album-settings-panel="ai">
+          <p class="album-settings-intro">轻量化模式会在本地运行小模型，只用于生成相册索引。未安装模型前，人物、地点、智能分类等入口不会在主界面显示。</p>
+          <div class="album-settings-card album-settings-row-card"><div><strong>轻量化智能索引</strong><p>适合 armv7 设备，优先做低占用扫描，避免 CPU 长时间满载。</p></div><label class="album-switch"><input id="albumAiLiteMode" type="checkbox"><span></span></label></div>
+          <div class="album-settings-card"><div class="album-ai-title"><strong>人脸识别</strong><button id="albumAiStatusBadge" class="album-settings-soft" type="button">未安装</button></div><p id="albumAiStatusText" class="album-settings-muted">模型未安装时不开放人物相册。安装后会先建立索引，再显示人物入口。</p><div class="album-settings-divider"></div><button id="albumInstallLiteModelBtn" class="album-settings-primary" type="button">安装轻量模型</button></div>
+          <div class="album-settings-card album-settings-row-card"><div><strong>重建索引</strong><p>重新扫描当前相册目录，不会删除照片和视频。</p></div><button id="albumSettingsReindexBtn" class="album-settings-primary" type="button">执行任务</button></div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <div id="albumUploadMenu" class="album-upload-menu hidden">
+    <button id="albumUploadPhotoBtn" type="button"><span class="album-upload-menu-ico photo"></span><strong>上传照片</strong></button>
+    <button id="albumUploadFolderBtn" type="button"><span class="album-upload-menu-ico folder"></span><strong>上传文件夹</strong></button>
+  </div>
+  <div id="albumFilterDialog" class="album-filter-dialog hidden">
+    <div class="album-filter-box">
+      <div class="album-filter-head"><strong>搜索选项</strong><button id="albumFilterCloseBtn" class="album-filter-close" type="button">关闭</button></div>
+      <div class="album-filter-section">
+        <div class="album-filter-title">整理</div>
+        <div class="album-filter-checks">
+          <label class="album-filter-check"><input id="albumFilterFavorite" type="checkbox">已收藏</label>
+          <label class="album-filter-check"><input id="albumFilterNotInAlbum" type="checkbox">不在相册内</label>
+          <label class="album-filter-check"><input id="albumFilterNoTag" type="checkbox">无标签</label>
+          <label class="album-filter-check"><input id="albumFilterNoLocation" type="checkbox">无位置信息</label>
+        </div>
+      </div>
+      <div class="album-filter-grid">
+        <div class="album-filter-field"><label for="albumFilterMedia">媒体类型</label><select id="albumFilterMedia"><option value="">选择媒体类型</option><option value="img">照片</option><option value="video">视频</option></select></div>
+        <div class="album-filter-field"><label for="albumFilterTime">拍摄时间</label><select id="albumFilterTime"><option value="">选择拍摄时间</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option><option value="365">最近一年</option><option value="older">一年前</option></select></div>
+        <div class="album-filter-field"><label for="albumFilterAlbum">相册</label><select id="albumFilterAlbum"><option value="">选择所在相册</option></select></div>
+        <div class="album-filter-field"><label for="albumFilterFolder">文件夹</label><select id="albumFilterFolder"><option value="">选择文件夹</option></select></div>
+      </div>
+      <div class="album-filter-actions"><button id="albumFilterResetBtn" type="button">重置</button><button id="albumFilterApplyBtn" class="primary" type="button">搜索</button></div>
+    </div>
+  </div>
+  <div id="albumCreateDialog" class="dialog hidden">
+    <div class="dialog-box small album-create-box">
+      <div class="dialog-head"><strong>创建相册</strong><button id="albumCreateCloseBtn">X</button></div>
+      <div class="dialog-body">
+        <div class="profile-field"><label>相册名称</label><input id="albumCreateNameInput" placeholder="请输入相册名称" maxlength="64" autocomplete="off"></div>
+        <div class="album-create-options">
+          <button class="active" type="button" data-album-create-view="timeline">时间轴视图</button>
+          <button type="button" data-album-create-view="tile">平铺视图</button>
+        </div>
+        <p id="albumCreateMsg" class="dialog-msg">创建后可从图库选中照片或视频加入相册。</p>
+      </div>
+      <div class="dialog-actions"><button id="albumCreateCancelBtn" class="ghost" type="button">取消</button><button id="albumCreateSaveBtn" class="primary" type="button">创建</button></div>
+    </div>
+  </div>
+  <div id="albumAddDialog" class="dialog hidden">
+    <div class="dialog-box small album-add-box">
+      <div class="dialog-head"><strong>添加到相册</strong><button id="albumAddCloseBtn">X</button></div>
+      <div class="dialog-body">
+        <div id="albumAddList" class="album-add-list"></div>
+        <p id="albumAddMsg" class="dialog-msg"></p>
+      </div>
+      <div class="dialog-actions"><button id="albumAddCreateBtn" class="ghost" type="button">创建新相册</button><button id="albumAddCancelBtn" class="ghost" type="button">取消</button></div>
+    </div>
+  </div>
+  <input id="albumPhotoInput" class="hidden" type="file" accept="image/*,video/*" multiple>
+  <input id="albumFolderInput" class="hidden" type="file" multiple webkitdirectory directory>
+  <div id="albumLightbox" class="album-lightbox hidden">
+    <div id="albumLightboxTitle" class="album-lightbox-title"></div>
+    <div class="album-lightbox-toolbar">
+      <button id="albumLightboxShare" class="album-lightbox-action share" type="button" title="分享">分享</button>
+      <button id="albumLightboxFavorite" class="album-lightbox-action favorite" type="button" title="收藏">收藏</button>
+      <button id="albumLightboxAddAlbum" class="album-lightbox-action add" type="button" title="添加到相册">添加到相册</button>
+      <button id="albumLightboxDownload" class="album-lightbox-action download" type="button" title="下载">下载</button>
+      <button id="albumLightboxDelete" class="album-lightbox-action delete" type="button" title="删除">删除</button>
+      <button id="albumLightboxInfo" class="album-lightbox-action info" type="button" title="照片信息">信息</button>
+      <button id="albumLightboxMore" class="album-lightbox-action more" type="button" title="更多">更多</button>
+    </div>
+    <div id="albumSlideshowControls" class="album-slideshow-controls hidden">
+      <button id="albumSlideCloseBtn" class="slide-close" type="button">关闭</button>
+      <button id="albumSlideSettingsBtn" class="slide-settings" type="button">设置</button>
+      <button id="albumSlidePrevBtn" class="slide-prev" type="button">上一张</button>
+      <button id="albumSlidePlayBtn" class="slide-play" type="button">播放</button>
+      <button id="albumSlideNextBtn" class="slide-next" type="button">下一张</button>
+      <div id="albumSlideSettingsMenu" class="album-slide-settings hidden">
+        <strong>速度</strong>
+        <button data-slide-speed="2000" type="button">2 秒</button>
+        <button data-slide-speed="5000" type="button">5 秒</button>
+        <button data-slide-speed="10000" type="button">10 秒</button>
+        <button data-slide-speed="20000" type="button">20 秒</button>
+        <button data-slide-speed="30000" type="button">30 秒</button>
+        <button data-slide-speed="60000" type="button">60 秒</button>
+        <strong>播放模式</strong>
+        <button data-slide-mode="order" type="button">顺序播放</button>
+        <button data-slide-mode="random" type="button">随机播放</button>
+      </div>
+    </div>
+    <div id="albumLightboxMoreMenu" class="album-lightbox-menu hidden">
+      <button id="albumLightboxSlideBtn" type="button">播放幻灯片</button>
+      <button id="albumLightboxRotateBtn" type="button">逆时针旋转</button>
+    </div>
+    <aside id="albumLightboxInfoPanel" class="album-lightbox-info hidden">
+      <div class="album-info-head"><strong>信息</strong><button id="albumLightboxInfoClose" type="button">关闭</button></div>
+      <button id="albumInfoDesc" class="album-info-desc" type="button">添加描述</button>
+      <div class="album-info-section"><h3>相册</h3><div id="albumInfoAlbum" class="album-info-album"></div></div>
+      <div class="album-info-section"><h3>详情</h3><div id="albumInfoDetails" class="album-info-details"></div></div>
+      <div class="album-info-section"><h3>位置</h3><button id="albumInfoLocation" class="album-info-edit" type="button">添加位置</button></div>
+      <div class="album-info-section"><h3>标签</h3><button id="albumInfoTags" class="album-info-edit" type="button">未添加标签</button></div>
+    </aside>
+    <button id="albumLightboxClose" class="album-lightbox-close">关闭</button>
+    <button id="albumLightboxPrev" class="album-lightbox-prev">‹</button>
+    <img id="albumLightboxImg" alt="">
+  <div id="systemModalDialog" class="dialog hidden">
+    <div class="dialog-box small">
+      <div class="dialog-head"><strong id="systemModalTitle">提示</strong><button id="systemModalCloseBtn">X</button></div>
+      <div class="dialog-body">
+        <p id="systemModalMessage" class="setup-lead"></p>
+        <div id="systemModalValueWrap" class="field hidden">
+          <label id="systemModalValueLabel" for="systemModalValue">内容</label>
+          <input id="systemModalValue" readonly>
+        </div>
+        <p id="systemModalMsg" class="dialog-msg"></p>
+      </div>
+      <div class="dialog-actions">
+        <button id="systemModalCancelBtn" class="ghost hidden">取消</button>
+        <button id="systemModalExtraBtn" class="ghost hidden">打开应用</button>
+        <button id="systemModalCopyBtn" class="ghost hidden">复制</button>
+        <button id="systemModalOkBtn" class="primary">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="shareDialog" class="dialog hidden">
+    <div class="dialog-box share-box">
+      <div class="dialog-head"><strong>分享文件/文件夹</strong><button id="shareCloseBtn">X</button></div>
+      <div class="dialog-body share-body">
+        <p id="shareFileText" class="setup-lead">选择分享方式。</p>
+        <div class="share-row">
+          <label>有效期：</label>
+          <div id="shareExpireGroup" class="share-segments" role="group" aria-label="分享有效期">
+            <button type="button" data-days="1">1天</button>
+            <button type="button" data-days="7">7天</button>
+            <button type="button" data-days="30">30天</button>
+            <button type="button" data-days="365">1年</button>
+            <button type="button" data-days="0" class="active">永久有效</button>
+          </div>
+        </div>
+        <div class="share-row">
+          <label>提取码：</label>
+          <div id="shareCodeModeGroup" class="share-segments short" role="group" aria-label="提取码方式">
+            <button type="button" data-mode="random" class="active">随机生成</button>
+            <button type="button" data-mode="custom">自定义</button>
+            <button type="button" data-mode="none">不设置提取码</button>
+          </div>
+        </div>
+        <div class="share-row share-code-row">
+          <label for="shareCodeInput">提取码：</label>
+          <div class="share-code-inputs">
+            <input id="shareCodeInput" placeholder="4-16 位" autocomplete="off" readonly>
+            <button id="shareRandomCodeBtn" class="ghost" type="button">换一个</button>
+          </div>
+        </div>
+        <label class="agree-row share-check"><input id="shareAutoFillCode" type="checkbox" checked>复制链接时附带提取码 <span class="muted">ⓘ</span></label>
+        <div class="share-row">
+          <label for="shareAccessLimit">访问人数限制：</label>
+          <div class="share-access-wrap">
+            <input id="shareAccessLimit" type="number" min="0" max="10" step="1" value="0" list="shareAccessLimitList" placeholder="0 表示不限制">
+            <datalist id="shareAccessLimitList"><option value="0">不限制</option><option value="1">1人</option><option value="5">5人</option><option value="10">10人</option></datalist>
+            <span class="muted">输入 1-10 人，0 表示不限制</span>
+          </div>
+        </div>
+        <div id="shareDomainRow" class="share-row hidden">
+          <label>分享域名：</label>
+          <div class="share-access-wrap">
+            <label class="agree-row share-check"><input id="shareUseCustomDomain" type="checkbox">使用自己的域名</label>
+            <span id="shareDomainHint" class="muted">默认只生成局域网链接</span>
+          </div>
+        </div>
+        <div id="shareResult" class="share-result hidden">
+          <div class="share-link-line"><input id="shareLinkInput" readonly><button id="shareOpenLinkBtn" class="ghost" type="button">打开</button></div>
+          <div id="shareCodeResult" class="share-code-result"></div>
+          <div id="shareQrWrap" class="share-qr-wrap hidden"><div id="shareQrBox" class="share-qr-box"></div><span>手机扫码访问分享链接</span></div>
+        </div>
+        <p id="shareMsg" class="dialog-msg"></p>
+      </div>
+      <div class="dialog-actions share-actions"><button id="shareCancelBtn" class="ghost">取消</button><button id="shareQrBtn" class="ghost">生成二维码</button><button id="shareCopyBtn" class="ghost">复制链接</button><button id="shareCreateBtn" class="primary">创建链接</button></div>
+    </div>
+  </div>
+
+  <div id="collectionDialog" class="dialog hidden">
+    <div class="dialog-box share-box">
+      <div class="dialog-head"><strong>创建文件收集</strong><button id="collectionCloseBtn">X</button></div>
+      <div class="dialog-body share-body">
+        <p id="collectionFileText" class="setup-lead">为当前文件夹创建免登录上传入口。</p>
+        <div class="share-row">
+          <label for="collectionNameInput">收集主题：</label>
+          <div class="share-access-wrap"><input id="collectionNameInput" placeholder="例如：活动照片收集"></div>
+        </div>
+        <div class="share-row">
+          <label for="collectionPathInput">保存位置：</label>
+          <div class="share-access-wrap"><input id="collectionPathInput" readonly></div>
+        </div>
+        <div class="share-row">
+          <label for="collectionCodeInput">&#23494;&#30721;&#20445;&#25252;&#65306;</label>
+          <div class="share-access-wrap"><input id="collectionCodeInput" type="password" maxlength="32" autocomplete="new-password" placeholder="&#30041;&#31354;&#34920;&#31034;&#20813;&#23494;&#19978;&#20256;"></div>
+        </div>
+        <div class="share-row">
+          <label>有效期：</label>
+          <div id="collectionExpireGroup" class="share-segments" role="group" aria-label="文件收集有效期">
+            <button type="button" data-days="1">1天</button>
+            <button type="button" data-days="7" class="active">7天</button>
+            <button type="button" data-days="30">30天</button>
+            <button type="button" data-days="365">1年</button>
+            <button type="button" data-days="0">永久</button>
+          </div>
+        </div>
+        <div class="share-row">
+          <label for="collectionMaxSizeInput">单文件限制：</label>
+          <div class="share-access-wrap">
+            <input id="collectionMaxSizeInput" type="number" min="0" step="1" value="0" placeholder="0 表示不限">
+            <select id="collectionMaxSizeUnit"><option value="MB">MB</option><option value="GB">GB</option></select>
+            <span class="muted">上传文件会按填写人姓名自动建文件夹</span>
+          </div>
+        </div>
+        <div id="collectionResult" class="share-result hidden">
+          <div class="share-link-line"><input id="collectionLinkInput" readonly><button id="collectionOpenLinkBtn" class="ghost" type="button">打开</button></div>
+          <div id="collectionQrWrap" class="share-qr-wrap hidden"><div id="collectionQrBox" class="share-qr-box"></div><span>扫码进入文件收集页</span></div>
+        </div>
+        <p id="collectionMsg" class="dialog-msg"></p>
+      </div>
+      <div class="dialog-actions share-actions"><button id="collectionCancelBtn" class="ghost">取消</button><button id="collectionQrBtn" class="ghost">生成二维码</button><button id="collectionCopyBtn" class="ghost">复制链接</button><button id="collectionCreateBtn" class="primary">创建收集</button></div>
+    </div>
+  </div>
+
+  <div id="shareLinkChoiceDialog" class="dialog hidden">
+    <div class="dialog-box share-link-choice-box">
+      <div class="dialog-head"><strong>复制分享链接</strong><button id="shareLinkChoiceCloseBtn">X</button></div>
+      <div class="dialog-body share-body">
+        <p id="shareLinkChoiceText" class="setup-lead">选择要复制的分享链接。</p>
+        <div class="share-link-choice-grid">
+          <button id="copyLanShareBtn" class="primary" type="button">复制内网分享链接</button>
+          <button id="copyPublicShareBtn" class="ghost" type="button">复制公网分享链接</button>
+        </div>
+        <p id="shareLinkChoiceMsg" class="dialog-msg"></p>
+      </div>
+    </div>
+  </div>
+
+  <div id="codeEditorDialog" class="dialog hidden">
+    <div class="dialog-box editor-box">
+      <div class="dialog-head"><strong id="codeEditorTitle">代码编辑</strong><button id="codeEditorCloseBtn">X</button></div>
+      <div class="dialog-body" style="display:flex;flex-direction:column;flex:1;min-height:0">
+        <div class="editor-meta">
+          <div id="codeEditorPath" class="editor-path">-</div>
+          <div id="codeEditorStat" class="editor-stat">-</div>
+        </div>
+        <textarea id="codeEditorText" class="editor-area" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+        <p id="codeEditorMsg" class="dialog-msg"></p>
+        <div class="editor-foot">
+          <div class="editor-stat">支持 PHP、HTML、JS、CSS、JSON、YAML 等文本文件在线编辑。</div>
+          <div class="dialog-actions" style="padding:0">
+            <button id="codeEditorReloadBtn" class="ghost">重新读取</button>
+            <button id="codeEditorSaveBtn" class="primary">保存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="viewer" class="viewer hidden">
+    <div class="viewer-box">
+      <div class="viewer-head"><strong id="viewerTitle"></strong><button id="viewerMinBtn" class="window-min-btn" title="最小化" aria-label="最小化">最小化</button><button id="viewerMaxBtn" class="dialog-max-btn" title="最大化" aria-label="最大化">最大化</button><button id="viewerClose" title="关闭" aria-label="关闭">关闭</button></div>
+      <div id="viewerContent" class="viewer-content"></div>
+      <div id="viewerToolbar" class="viewer-toolbar hidden">
+        <button class="viewer-tool" id="viewerZoomOutBtn" title="缩小">缩小</button>
+        <button class="viewer-tool" id="viewerZoomInBtn" title="放大">放大</button>
+        <button class="viewer-tool" id="viewerRotateLeftBtn" title="左旋转">左转</button>
+        <button class="viewer-tool" id="viewerRotateRightBtn" title="右旋转">右转</button>
+        <button class="viewer-tool" id="viewerResetBtn" title="还原">还原</button>
+        <button class="viewer-tool" id="viewerDownloadBtn" title="下载">下载</button>
+      </div>
+    </div>
+  </div>
+
+<script src="js/common.js"></script>
+<script src="js/album.js"></script>
+<script>
+(async function bootAlbum() {
+  try {
+    if (!savedAlbumPath()) {
+      const cfg = await api("/api/settings");
+      if (cfg && cfg.album_path) localStorage.setItem(ALBUM_PATH_KEY, cfg.album_path);
+    }
+  } catch (_) {}
+  openAlbumDialog();
+})();
+</script>
+</body>
+</html>
