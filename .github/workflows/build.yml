@@ -98,33 +98,43 @@ jobs:
       - name: Setup Rust target
         run: rustup target add ${{ matrix.target }}
       - name: Install zig for cross-compiling native C objects and linking
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
           set -euxo pipefail
           ZIG_VERSION=0.13.0
           curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz" -o /tmp/zig.tar.xz
           tar -xJf /tmp/zig.tar.xz -C /tmp
+          ZIG_BIN="/tmp/zig-linux-x86_64-${ZIG_VERSION}/zig"
           echo "/tmp/zig-linux-x86_64-${ZIG_VERSION}" >> "$GITHUB_PATH"
-          echo "ZIG_BIN=/tmp/zig-linux-x86_64-${ZIG_VERSION}/zig" >> "$GITHUB_ENV"
-      - name: Compile native SQLite + thumbnail objects for ${{ matrix.target }}
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euxo pipefail
+          echo "ZIG_BIN=$ZIG_BIN" >> "$GITHUB_ENV"
           case "$TARGET" in
             armv7-unknown-linux-musleabihf) ZT=arm-linux-musleabihf ;;
             aarch64-unknown-linux-musl) ZT=aarch64-linux-musl ;;
             *) ZT="$TARGET" ;;
           esac
           echo "ZIG_TARGET=$ZT" >> "$GITHUB_ENV"
+          cat > /tmp/zig-link.sh <<EOF
+          #!/usr/bin/env bash
+          args=()
+          for a in "\$@"; do
+            case "\$a" in -nodefaultlibs) ;; *) args+=("\$a") ;; esac
+          done
+          exec "$ZIG_BIN" cc -target "$ZT" -static "\${args[@]}"
+          EOF
+          chmod +x /tmp/zig-link.sh
+      - name: Compile native SQLite + thumbnail objects for ${{ matrix.target }}
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euxo pipefail
           CC="$ZIG_BIN cc" bash wanos-album/native/build.sh dist/native
           file dist/native/*.o
       - name: Build static binary for ${{ matrix.box }}
         run: |
           set -euxo pipefail
           rustc --edition 2021 -O -C strip=symbols \
-            -C linker="$ZIG_BIN" -C link-self-contained=no \
-            -C link-arg=cc -C link-arg=-target -C link-arg="$ZIG_TARGET" \
-            -C link-arg=-static \
+            -C linker=/tmp/zig-link.sh -C link-self-contained=no \
             --target ${{ matrix.target }} \
             -C link-arg=dist/native/sqlite3.o \
             -C link-arg=dist/native/wa_native.o \
