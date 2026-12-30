@@ -114,7 +114,7 @@ fn mod_time(p: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn skip_dir(abs: &Path, name: &str) -> bool {
+pub(crate) fn skip_dir(abs: &Path, name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     if SKIP_DIRS.contains(&lower.as_str()) { return true; }
     let s = abs.to_string_lossy();

@@ -2,8 +2,10 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::http_util::{parse_multipart, url_decode, url_encode, Request, Response};
+use crate::index::Index;
 use crate::json::{j_err, j_ok, jstr, json_arr, json_bool, json_str, parse_json, JVal};
 use crate::media;
 use crate::store::{fmt_time, now_rfc3339, now_ts, AlbumCollection, ShareItem, Store};
@@ -12,6 +14,7 @@ pub(crate) struct App {
     pub data_dir: PathBuf,
     pub fs_root: PathBuf,
     pub store: Store,
+    pub index: Arc<Index>,
 }
 
 fn ok(body: &str) -> Response { Response::json(200, body) }
@@ -76,31 +79,50 @@ impl App {
         let kind = q_get(q, "kind");
         let path = q_get(q, "path");
         let album_path = self.store.album_path.lock().unwrap().clone();
-        let mut targets: Vec<PathBuf> = Vec::new();
+        let mut targets: Vec<(PathBuf, Option<String>)> = Vec::new();
         if !path.trim().is_empty() {
-            match media::resolve_path(&path, &self.fs_root) {
-                Ok(p) => targets.push(p),
+            let clean = match media::clean_web_path(&path) {
+                Some(v) => v,
+                None => return err(400, "无效的路径"),
+            };
+            match media::resolve_path(&clean, &self.fs_root) {
+                Ok(p) => targets.push((p, Some(clean))),
                 Err(e) => return err(400, e),
             }
         } else if !album_path.trim().is_empty() {
             if let Ok(p) = media::resolve_path(&album_path, &self.fs_root) {
-                targets.push(p);
+                targets.push((p, None));
             }
         } else {
             for (_, mount) in media::volumes(&self.fs_root) {
                 if let Ok(p) = media::resolve_path(&mount, &self.fs_root) {
-                    targets.push(p);
+                    targets.push((p, None));
                 }
             }
         }
         let mut items = Vec::new();
         const LIMIT: usize = 30000;
-        for dir in targets {
+        for (root, filter) in targets {
             if items.len() >= LIMIT { break; }
-            let found = media::scan_media(&dir, &kind, LIMIT - items.len());
-            items.extend(found);
+            match self.index.search(&root, &kind, filter.as_deref(), LIMIT - items.len(), &self.fs_root) {
+                Ok(found) => items.extend(found),
+                Err(e) => return err(500, &e),
+            }
         }
         ok(&format!("{{\"ok\":true,\"items\":[{}]}}", items.join(",")))
+    }
+
+    fn thumbnail(&self, q: &str) -> Response {
+        let path = q_get(q, "path");
+        let size = match q_get(q, "size").parse::<i32>().unwrap_or(320) {
+            n if n >= 1080 => 1080,
+            _ => 320,
+        };
+        if let Some(bytes) = self.index.thumbnail(&path, size, &self.fs_root) {
+            return Response::bytes(200, "image/jpeg", bytes)
+                .with_cache("public, max-age=31536000, immutable");
+        }
+        self.file_response(&path, false)
     }
 
     fn file_response(&self, path: &str, download: bool) -> Response {
@@ -155,6 +177,7 @@ impl App {
             let tmp = dest.with_extension(format!("upload_{}.tmp", now_ts()));
             if fs::write(&tmp, &part.data).is_err() { continue; }
             if fs::rename(&tmp, &dest).is_err() { let _ = fs::remove_file(&tmp); continue; }
+            self.index.invalidate(&media::web_path_of(&dest, &self.fs_root));
             saved += 1;
         }
         ok(&format!("{{\"ok\":true,\"saved\":{}}}", saved))
@@ -254,8 +277,12 @@ impl App {
             ("POST", "restore") => {
                 let Some(v) = body_json(&req.body) else { return err(400, "请求格式不正确"); };
                 let id = json_str(&v, "id");
+                let item = self.store.trash.lock().unwrap().iter().find(|t| t.id == id).cloned();
                 match media::restore_from_trash(&id, &self.store, &self.fs_root) {
-                    Ok(()) => ok(&j_ok("已恢复")),
+                    Ok(()) => {
+                        if let Some(t) = item { self.index.invalidate(&t.original_path); }
+                        ok(&j_ok("已恢复"))
+                    }
                     Err(e) => err(400, &e),
                 }
             }
@@ -390,7 +417,7 @@ impl App {
             "/api/delete" => {
                 let p = json_str(&v, "path");
                 match media::move_to_trash(&p, &self.store, &self.fs_root) {
-                    Ok(_) => ok(&j_ok("已移入回收站")),
+                    Ok(_) => { self.index.invalidate(&p); ok(&j_ok("已移入回收站")) }
                     Err(e) => err(400, &e),
                 }
             }
@@ -398,7 +425,7 @@ impl App {
                 let p = json_str(&v, "path");
                 let abs = match media::resolve_path(&p, &self.fs_root) { Ok(a) => a, Err(e) => return err(400, e) };
                 match fs::create_dir_all(&abs) {
-                    Ok(()) => ok(&j_ok("已创建")),
+                    Ok(()) => { self.index.invalidate_tree(&p); ok(&j_ok("已创建")) }
                     Err(e) => err(500, &format!("创建失败: {}", e)),
                 }
             }
@@ -415,7 +442,11 @@ impl App {
                 let a = match media::resolve_path(&from, &self.fs_root) { Ok(x) => x, Err(e) => return err(400, e) };
                 let b = match media::resolve_path(&to, &self.fs_root) { Ok(x) => x, Err(e) => return err(400, e) };
                 match fs::rename(&a, &b) {
-                    Ok(()) => ok(&j_ok("已重命名")),
+                    Ok(()) => {
+                        self.index.invalidate_tree(&from);
+                        self.index.invalidate_tree(&to);
+                        ok(&j_ok("已重命名"))
+                    }
                     Err(e) => err(500, &format!("重命名失败: {}", e)),
                 }
             }
@@ -427,9 +458,14 @@ impl App {
                 let b = match media::resolve_path(&to_dir, &self.fs_root) { Ok(x) => x, Err(e) => return err(400, e) };
                 let name = a.file_name().unwrap_or_default();
                 let dest = if b.is_dir() { b.join(name) } else { b };
+                let dest_web = media::web_path_of(&dest, &self.fs_root);
                 let result = if path == "/api/copy" { media::copy_recursive(&a, &dest) } else { media::move_recursive(&a, &dest) };
                 match result {
-                    Ok(()) => ok(&j_ok("操作完成")),
+                    Ok(()) => {
+                        self.index.invalidate_tree(&from);
+                        self.index.invalidate_tree(&dest_web);
+                        ok(&j_ok("操作完成"))
+                    }
                     Err(e) => err(500, &e),
                 }
             }
@@ -449,6 +485,7 @@ impl App {
                             if let Some(clean) = media::clean_web_path(&p) {
                                 if media::resolve_path(&clean, &self.fs_root).is_ok() {
                                     if let Err(e) = self.store.set_album_path(&clean) { return err(500, &e); }
+                                    self.index.invalidate_tree(&clean);
                                 } else { return err(400, "目录不可访问"); }
                             }
                         }
@@ -462,7 +499,28 @@ impl App {
                 ("GET", "/api/logout") => ok(&j_ok("已退出")),
                 ("GET", "/api/tunnel/status") => ok("{\"ok\":true,\"enabled\":false,\"domain\":\"\"}"),
                 ("GET", "/api/search") => self.search(&q),
-                ("GET", "/api/thumbnail") => self.file_response(&q_get(&q, "path"), false),
+                ("GET", "/api/thumbnail") => self.thumbnail(&q),
+                ("GET", "/api/index/status") => {
+                    let album_path = self.store.album_path.lock().unwrap().clone();
+                    let root = if album_path.trim().is_empty() {
+                        self.fs_root.clone()
+                    } else {
+                        match media::resolve_path(&album_path, &self.fs_root) {
+                            Ok(p) => p,
+                            Err(e) => return err(400, e),
+                        }
+                    };
+                    ok(&self.index.status_json(&root, &self.fs_root))
+                }
+                ("POST", "/api/index/rebuild") => {
+                    let clear_thumbs = body_json(&req.body)
+                        .map(|v| json_bool(&v, "clear_thumbs").unwrap_or(false))
+                        .unwrap_or(false);
+                    match self.index.rebuild(clear_thumbs) {
+                        Ok(()) => ok(&j_ok("索引已重置，下次访问时重建")),
+                        Err(e) => err(500, &e),
+                    }
+                }
                 ("GET", "/api/download") => self.file_response(&q_get(&q, "path"), q_get(&q, "download") == "1"),
                 ("POST", "/api/upload") => self.upload(&q, req),
                 ("GET", "/api/list") => self.list_dir(&q),

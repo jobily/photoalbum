@@ -1,10 +1,14 @@
-//! WanOS Album (Rust) - zero-dependency backend preserving the original WanOS album frontend.
+//! WanOS Album (Rust) - self-contained backend preserving the original WanOS album frontend.
+#![allow(dead_code)]
 
 mod api;
 mod http_util;
+mod index;
 mod json;
 mod media;
+mod sqlite;
 mod store;
+mod thumb;
 
 use std::fs;
 use std::net::TcpListener;
@@ -132,15 +136,32 @@ fn main() {
         eprintln!("{}", e);
         std::process::exit(1);
     });
+    let db_index = Arc::new(index::Index::new(&args.data).unwrap_or_else(|e| {
+        eprintln!("初始化 SQLite 索引失败: {}", e);
+        std::process::exit(1);
+    }));
     let app = Arc::new(App {
         data_dir: args.data.clone(),
         fs_root: args.root.clone(),
         store,
+        index: db_index.clone(),
     });
     let listener = TcpListener::bind(format!("{}:{}", args.bind, args.port)).unwrap_or_else(|e| {
         eprintln!("绑定端口失败 {}:{}: {}", args.bind, args.port, e);
         std::process::exit(1);
     });
+    // Pre-build the SQLite index in the background so the first gallery load is instant.
+    {
+        let idx = db_index.clone();
+        let root = args.album_path.as_deref()
+            .and_then(|p| media::resolve_path(p, &args.root).ok())
+            .unwrap_or_else(|| args.root.clone());
+        let fs_root = args.root.clone();
+        thread::spawn(move || match idx.ensure(&root, &fs_root, false) {
+            Ok(()) => println!("SQLite media index ready for {}", root.display()),
+            Err(e) => eprintln!("预建媒体索引失败: {}", e),
+        });
+    }
     println!("WanOS Album (Rust) listening on http://{}:{}", args.bind, args.port);
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue; };
