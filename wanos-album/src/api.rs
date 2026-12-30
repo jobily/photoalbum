@@ -76,35 +76,28 @@ impl App {
         let kind = q_get(q, "kind");
         let path = q_get(q, "path");
         let album_path = self.store.album_path.lock().unwrap().clone();
-        let mut targets: Vec<(PathBuf, String)> = Vec::new();
+        let mut targets: Vec<PathBuf> = Vec::new();
         if !path.trim().is_empty() {
             match media::resolve_path(&path, &self.fs_root) {
-                Ok(p) => {
-                    let mount = if self.fs_root == Path::new("/") {
-                        media::clean_web_path(&path).unwrap_or_default()
-                    } else {
-                        media::web_path_of(&p, &self.fs_root)
-                    };
-                    targets.push((p, mount));
-                }
+                Ok(p) => targets.push(p),
                 Err(e) => return err(400, e),
             }
         } else if !album_path.trim().is_empty() {
             if let Ok(p) = media::resolve_path(&album_path, &self.fs_root) {
-                targets.push((p, media::clean_web_path(&album_path).unwrap_or_default()));
+                targets.push(p);
             }
         } else {
             for (_, mount) in media::volumes(&self.fs_root) {
                 if let Ok(p) = media::resolve_path(&mount, &self.fs_root) {
-                    targets.push((p, mount));
+                    targets.push(p);
                 }
             }
         }
         let mut items = Vec::new();
         const LIMIT: usize = 30000;
-        for (dir, mount) in targets {
+        for dir in targets {
             if items.len() >= LIMIT { break; }
-            let found = media::scan_media(&dir, &mount, &kind, LIMIT - items.len());
+            let found = media::scan_media(&dir, &kind, LIMIT - items.len());
             items.extend(found);
         }
         ok(&format!("{{\"ok\":true,\"items\":[{}]}}", items.join(",")))

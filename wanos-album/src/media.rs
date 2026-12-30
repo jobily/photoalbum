@@ -134,7 +134,7 @@ pub(crate) fn item_json(name: &str, web: &str, size: u64, mt: &str, thumb: bool)
     )
 }
 
-pub(crate) fn scan_media(root: &Path, mount: &str, kind: &str, limit: usize) -> Vec<String> {
+pub(crate) fn scan_media(root: &Path, kind: &str, limit: usize) -> Vec<String> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -156,7 +156,6 @@ pub(crate) fn scan_media(root: &Path, mount: &str, kind: &str, limit: usize) -> 
             if !ok_kind || name.starts_with('.') { continue; }
             let meta = match entry.metadata() { Ok(m) if m.is_file() && m.len() > 0 => m, _ => continue };
             let web = web_path_of(&path, root);
-            let web = if mount.is_empty() { web } else if web == "/" { mount.to_string() } else { format!("{}{}", mount.trim_end_matches('/'), web) };
             out.push(item_json(&name, &web, meta.len(), &mod_time(&path), true));
         }
     }
