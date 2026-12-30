@@ -19,10 +19,18 @@ jobs:
           set -euxo pipefail
           rustc --edition 2021 --test src/main.rs -o /tmp/photoalbum_tests
           /tmp/photoalbum_tests --quiet
+      - name: Compile native SQLite + thumbnail objects
+        run: |
+          set -euxo pipefail
+          bash wanos-album/native/build.sh /tmp/wa_native_linux
       - name: Compile and run wanos-album unit tests
         run: |
           set -euxo pipefail
-          rustc --edition 2021 --test wanos-album/src/main.rs -o /tmp/wanos_album_tests
+          rustc --edition 2021 --test wanos-album/src/main.rs \
+            -C link-arg=/tmp/wa_native_linux/sqlite3.o \
+            -C link-arg=/tmp/wa_native_linux/wa_native.o \
+            -C link-arg=-lm -C link-arg=-lpthread -C link-arg=-ldl \
+            -o /tmp/wanos_album_tests
           /tmp/wanos_album_tests --quiet
       - name: Check extracted frontend JavaScript syntax
         run: |
@@ -89,16 +97,34 @@ jobs:
       - uses: actions/checkout@v4
       - name: Setup Rust target
         run: rustup target add ${{ matrix.target }}
+      - name: Install zig for cross-compiling native C objects
+        run: |
+          set -euxo pipefail
+          ZIG_VERSION=0.14.1
+          curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz" -o /tmp/zig.tar.xz
+          tar -xJf /tmp/zig.tar.xz -C /tmp
+          echo "/tmp/zig-linux-x86_64-${ZIG_VERSION}" >> "$GITHUB_PATH"
+      - name: Compile native SQLite + thumbnail objects for ${{ matrix.target }}
+        env:
+          CC: zig cc
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euxo pipefail
+          bash wanos-album/native/build.sh dist/native
+          file dist/native/*.o
       - name: Build static binary for ${{ matrix.box }}
         run: |
           set -euxo pipefail
-          mkdir -p dist
           rustc --edition 2021 -O -C strip=symbols -C linker=rust-lld \
             -C link-self-contained=yes \
-            --target ${{ matrix.target }} wanos-album/src/main.rs -o dist/${{ matrix.output }}
+            --target ${{ matrix.target }} \
+            -C link-arg=dist/native/sqlite3.o \
+            -C link-arg=dist/native/wa_native.o \
+            -C link-arg=-lm \
+            wanos-album/src/main.rs -o dist/${{ matrix.output }}
           file dist/${{ matrix.output }}
           ls -lh dist/${{ matrix.output }}
-          test $(stat -c%s dist/${{ matrix.output }}) -gt 200000
+          test $(stat -c%s dist/${{ matrix.output }}) -gt 1000000
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -129,7 +155,7 @@ jobs:
           set -euo pipefail
           SHORT_SHA="${GITHUB_SHA::7}"
           TAG="v1.0-${SHORT_SHA}"
-          NOTES=$(printf 'photoalbum 仓库三盒子构建产物（同一 Release 按文件名区分），commit %s：\n\n【photoalbum — HiNAS /opt/album/photoalbum 的 Rust 重写，沿用原前端】\n- photoalbum_wanos_armv7：玩客云 wanos（S805 / armv7l），armv7-unknown-linux-musleabihf 静态二进制\n- photoalbum_hinas_aarch64：比特米盒 HiNAS（S905X / aarch64），aarch64-unknown-linux-musl 静态二进制\n- photoalbum_wojiayun_aarch64：我家云 L1 Pro（RK3328 / aarch64），aarch64-unknown-linux-musl 静态二进制\n用法：--bind 0.0.0.0 --port 8084 --data /opt/album [--uploads /mnt/sda1/photos]\n密码文件为 <data>/password.hash（兼容原 Go bcrypt $2a$ 哈希），相册根目录默认 <data>/uploads，可用 --uploads 指定外置照片目录，支持相册内递归列出子目录照片。\n\n【wanos-album — WanOS /?app=album 相册前端迁移 + Rust 零依赖后端重写】\n- wanos_album_wanos_armv7：玩客云 wanos（S805 / armv7l），armv7-unknown-linux-musleabihf 静态二进制\n- wanos_album_hinas_aarch64：比特米盒 HiNAS（S905X / aarch64），aarch64-unknown-linux-musl 静态二进制\n- wanos_album_wojiayun_aarch64：我家云 L1 Pro（RK3328 / aarch64），aarch64-unknown-linux-musl 静态二进制\n用法：--bind 0.0.0.0 --port 8085 --data /opt/wanos-album [--root /] [--album-path /path]\n前端与 31 个 PNG 图标全部内嵌，零外部静态文件依赖；实现 /api/search、/api/thumbnail、/api/download、/api/upload、/api/albums*、/api/album-favorites、/api/album-duplicates、/api/trash/*、/api/share/*、/api/delete 等 WanOS 相册接口，元数据持久化于 <data>/*.json。\n' "$SHORT_SHA")
+          NOTES=$(printf 'photoalbum 仓库三盒子构建产物（同一 Release 按文件名区分），commit %s：\n\n【photoalbum — HiNAS /opt/album/photoalbum 的 Rust 重写，沿用原前端】\n- photoalbum_wanos_armv7：玩客云 wanos（S805 / armv7l），armv7-unknown-linux-musleabihf 静态二进制\n- photoalbum_hinas_aarch64：比特米盒 HiNAS（S905X / aarch64），aarch64-unknown-linux-musl 静态二进制\n- photoalbum_wojiayun_aarch64：我家云 L1 Pro（RK3328 / aarch64），aarch64-unknown-linux-musl 静态二进制\n用法：--bind 0.0.0.0 --port 8084 --data /opt/album [--uploads /mnt/sda1/photos]\n密码文件为 <data>/password.hash（兼容原 Go bcrypt $2a$ 哈希），相册根目录默认 <data>/uploads，可用 --uploads 指定外置照片目录，支持相册内递归列出子目录照片。\n\n【wanos-album — WanOS /?app=album 相册前端迁移 + 自包含 Rust 后端重写】\n- wanos_album_wanos_armv7：玩客云 wanos（S805 / armv7l），armv7-unknown-linux-musleabihf 静态二进制\n- wanos_album_hinas_aarch64：比特米盒 HiNAS（S905X / aarch64），aarch64-unknown-linux-musl 静态二进制\n- wanos_album_wojiayun_aarch64：我家云 L1 Pro（RK3328 / aarch64），aarch64-unknown-linux-musl 静态二进制\n用法：--bind 0.0.0.0 --port 8085 --data /opt/wanos-album [--root /] [--album-path /path]\n参照 PiGallery 2 设计：SQLite 媒体索引位于 <data>/db/sqlite.db（directory_entity 记录目录 mtime 与 lastScanned，media_entity 记录媒体元数据与缩略图状态），启动时后台预建索引，目录 mtime 未变时直接读库不再全盘扫描；缩略图按 320/1080 两级、质量 80 按需生成并缓存于 <data>/tmp/tc/，带 EXIF 方向纠正与文件签名失效检测，二次打开直接命中缓存。内嵌 SQLite amalgamation 与 stb_image 原生目标文件，前端与 31 个 PNG 图标全部内嵌；实现 /api/search、/api/thumbnail、/api/download、/api/upload、/api/albums*、/api/album-favorites、/api/album-duplicates、/api/trash/*、/api/share/*、/api/delete、/api/index/status、/api/index/rebuild 等接口，元数据持久化于 <data>/*.json。\n' "$SHORT_SHA")
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
