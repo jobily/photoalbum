@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <!-- 【修改1】统一移动端视口配置，与index/album.html一致 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>设置 - 海纳思's 相册</title>
+  <link href="/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    /* 【修改2】统一导航栏样式，与其他页面保持一致 */
+    .navbar {
+      margin-bottom: 20px;
+      border-radius: 0; /* 去掉圆角，适配全屏 */
+    }
+    /* 【修改3】移动端表单/文本适配 */
+    .settings-container {
+      max-width: 100%;
+      padding: 0 10px; /* 移动端左右留白，避免贴边 */
+    }
+    h3 {
+      font-size: 18px; /* 移动端缩小标题字体 */
+      margin-top: 0;
+    }
+    h4 {
+      font-size: 16px;
+    }
+    ul {
+      font-size: 14px; /* 适配移动端字体大小 */
+      line-height: 1.8; /* 增加行高，提升可读性 */
+      padding-left: 20px;
+    }
+    .form-group {
+      max-width: 400px; /* 限制表单宽度，避免移动端过宽 */
+    }
+  </style>
+</head>
+<body>
+
+<!-- 【修改4】折叠式导航栏（与index/album.html风格完全一致） -->
+<nav class="navbar navbar-default">
+  <div class="container-fluid">
+    <!-- 移动端折叠触发按钮（汉堡按钮） -->
+    <div class="navbar-header">
+      <button type="button" class="navbar-toggle collapsed" data-toggle="collapse" 
+              data-target="#navbar-collapse" aria-expanded="false">
+        <span class="sr-only">切换导航</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+      <a class="navbar-brand" href="/">相册</a>
+    </div>
+
+    <!-- 导航菜单：折叠容器（绑定触发按钮） -->
+    <div class="collapse navbar-collapse" id="navbar-collapse">
+      <ul class="nav navbar-nav">
+        <li><a href="/">全部相册</a></li>
+        <li><a href="/up">上传</a></li>
+        <li class="active"><a href="/settings">设置</a></li>
+        <li><a href="/logout">退出登录</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<!-- 【修改5】包裹容器，优化移动端 padding -->
+<div class="container settings-container">
+  <div class="row">
+    <div class="col-md-6 col-xs-12"> <!-- 移动端占满宽度 -->
+      <h3>创建新文件夹（相册）</h3>
+      <form method="post" action="/create">
+        <div class="form-group">
+          <input class="form-control" name="albumName"
+                 placeholder="支持中文，如：家庭照片 / 2025旅行" required>
+        </div>
+        <button class="btn btn-primary">创建</button>
+      </form>
+    </div>
+
+    <div class="col-md-6 col-xs-12" style="margin-top:20px; margin-bottom:20px;"> <!-- 移动端增加间距 -->
+      <h3>修改密码</h3>
+      {{if .Error}}
+      <div class="alert alert-danger">{{.Error}}</div>
+      {{end}}
+      <form method="post" action="/update-password">
+        <div class="form-group">
+          <label>当前密码</label>
+          <input type="password" class="form-control" name="currentPassword" required>
+        </div>
+        <div class="form-group">
+          <label>新密码</label>
+          <input type="password" class="form-control" name="newPassword" required>
+        </div>
+        <div class="form-group">
+          <label>确认新密码</label>
+          <input type="password" class="form-control" name="confirmPassword" required>
+        </div>
+        <button class="btn btn-warning">保存修改</button>
+      </form>
+    </div>
+  </div>
+
+  <hr>
+
+  <h4>使用建议</h4>
+  <ul>
+    <li>主目录所在位置/opt/album/uploads </li>
+    <li>uploads 目录下可以放置真实文件夹或软链接</li>
+    <li>软链接可指向外部磁盘或 NAS 目录</li>
+    <li>示例： ssh 后台执行命令  : </li>
+    <li> mkdir -p /mnt/sda1/myphotos </li>
+    <li> ln -sf /mnt/sda1/myphotos /opt/album/uploads/myphotos </li>
+    <li>系统会自动识别指向目录的软链接</li>
+    <li>上传图片单张大小限制为 100MB</li>
+    <li>建议相册名称使用有意义的中文名称</li>
+    <li>重置密码：若忘记密码，可删除 /opt/album/password.hash 文件，重启程序后恢复为默认密码 123456</li>
+    <li>长按文件夹可删除整个含照片的文件夹，长按单图片可删除该单一图片</li>
+  </ul>
+
+</div>
+
+<!-- 【修改6】引入依赖脚本（折叠导航栏必需） -->
+<script src="/js/jquery.min.js"></script>
+<script src="/js/bootstrap.min.js"></script>
+
+</body>
+</html>

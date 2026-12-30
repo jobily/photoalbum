@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <!-- 【修改1】统一移动端视口配置，与其他页面一致 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>上传图片 - 海纳思's 相册</title>
+  <link href="/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    /* 【修改2】统一导航栏样式，与index/album/settings.html同步 */
+    .navbar {
+      margin-bottom: 20px;
+      border-radius: 0; /* 去掉圆角，适配全屏 */
+    }
+    /* 【修改3】移动端表单适配 */
+    .upload-container {
+      max-width: 100%;
+      padding: 0 10px; /* 移动端左右留白，避免贴边 */
+    }
+    .form-group {
+      max-width: 500px; /* 限制表单宽度，移动端更友好 */
+      margin-bottom: 20px; /* 增加表单项间距 */
+    }
+    label {
+      font-size: 14px; /* 适配移动端字体 */
+      font-weight: normal; /* 取消加粗，更柔和 */
+    }
+    .btn-primary {
+      width: 100%;
+      max-width: 500px; /* 按钮宽度适配 */
+      padding: 10px;
+      font-size: 16px; /* 移动端按钮字体更大，易点击 */
+    }
+    .row h4 { 
+      text-align: center;
+      font-size: 16px; /* 缩小标题字体，适配移动端 */
+    }
+  </style>
+</head>
+<body>
+
+<!-- 【修改4】补全折叠导航栏（增加汉堡按钮，与其他页面风格完全一致） -->
+<nav class="navbar navbar-default">
+  <div class="container-fluid">
+    <!-- 移动端折叠触发按钮（汉堡按钮，之前缺失） -->
+    <div class="navbar-header">
+      <button type="button" class="navbar-toggle collapsed" data-toggle="collapse" 
+              data-target="#navbar-collapse" aria-expanded="false">
+        <span class="sr-only">切换导航</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+      <a class="navbar-brand" href="/">相册</a> <!-- 修正href为/，与其他页面一致 -->
+    </div>
+
+    <!-- 导航菜单：绑定折叠容器ID，确保移动端折叠生效 -->
+    <div class="collapse navbar-collapse" id="navbar-collapse">
+      <ul class="nav navbar-nav">
+        <li><a href="/">全部相册</a></li>
+        <li class="active"><a href="/up">上传</a></li>
+        <li><a href="/settings">设置</a></li>
+        <li><a href="/logout">退出登录</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<!-- 【修改5】包裹容器，优化移动端 padding -->
+<div class="container upload-container">
+  <form method="post" action="/upload" enctype="multipart/form-data">
+    <div class="form-group">
+      <label>选择相册</label>
+      <select class="form-control" name="folder">
+        {{range .albums}}
+        <option>{{.}}</option>
+        {{end}}
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>选择图片（可多选，每张 ≤ 100MB）</label>
+      <input type="file" name="pictures" multiple class="form-control">
+    </div>
+
+    <button type="submit" class="btn btn-primary">上传</button>
+  </form>
+</div>
+
+<!-- 保留依赖脚本，确保折叠导航功能正常 -->
+<script src="/js/jquery.min.js"></script>
+<script src="/js/bootstrap.min.js"></script>
+</body>
+</html>

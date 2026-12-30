@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>{{.albumname}} - 海纳思's 相册</title>
+  <link href="/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    .longpress-tip {
+      display: none;
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0,0,0,0.8);
+      color: white;
+      padding: 20px;
+      border-radius: 8px;
+      z-index: 9999;
+      min-width: 250px;
+    }
+    .image-item {
+      margin-bottom: 15px;
+      padding: 0 5px;
+    }
+    .image-item .thumbnail {
+      padding: 4px;
+      border: 1px solid #ddd;
+      height: 100%;
+      cursor: pointer;
+    }
+    .image-item img {
+      width: 100%;
+      height: auto;
+      max-height: 180px;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto;
+    }
+
+    /* ===== 原图弹窗全屏修正 ===== */
+    .img-original-modal .modal-dialog {
+      width: 100vw;
+      height: 100vh;
+      margin: 0;
+    }
+    .img-original-modal .modal-content {
+      height: 100vh;
+      background: #000;
+      border: none;
+      border-radius: 0;
+    }
+    .img-original-modal .modal-body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+    }
+    .img-original-modal #originalImg {
+      max-width: 95vw;
+      max-height: 95vh;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      cursor: grab;
+      user-select: none;
+    }
+    .img-original-modal #originalImg.dragging {
+      cursor: grabbing;
+    }
+
+    /* ===== 关闭按钮悬浮修正 ===== */
+    .img-original-modal .close-btn {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 1051;
+      color: #fff;
+      background: rgba(255,255,255,0.2);
+      border: none;
+      padding: 6px 14px;
+      border-radius: 4px;
+    }
+
+    .navbar {
+      margin-bottom: 20px;
+      border-radius: 0;
+    }
+  </style>
+</head>
+<body>
+
+<nav class="navbar navbar-default">
+  <div class="container-fluid">
+    <div class="navbar-header">
+      <button type="button" class="navbar-toggle collapsed"
+              data-toggle="collapse" data-target="#navbar-collapse">
+        <span class="sr-only">切换导航</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+      <a class="navbar-brand" href="/">相册</a>
+    </div>
+    <div class="collapse navbar-collapse" id="navbar-collapse">
+      <ul class="nav navbar-nav">
+        <li><a href="/">全部相册</a></li>
+        <li><a href="/up">上传</a></li>
+        <li><a href="/settings">设置</a></li>
+        <li><a href="/logout">退出登录</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<div class="container">
+  <h3 style="font-size: 16px; margin-top: 0;">{{.albumname}}</h3>
+  <hr>
+  {{if .images}}
+  <div class="row">
+    {{range .images}}
+    <div class="col-xs-6 col-sm-4 col-md-3 image-item"
+         data-album="{{$.albumname}}"
+         data-image="{{.}}">
+      <div class="thumbnail image-link"
+           data-img-src="/uploads/{{$.albumname}}/{{.}}">
+        <img src="/uploads/{{$.albumname}}/{{.}}" alt="图片缩略图">
+      </div>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <div class="alert alert-info">该相册暂无图片</div>
+  {{end}}
+</div>
+
+<div class="longpress-tip" id="imageDeleteTip">
+  <p>确定删除这张图片？</p>
+  <button class="btn btn-danger" id="confirmDeleteImage">确认删除</button>
+  <button class="btn btn-default" id="cancelDeleteImage" style="margin-left:10px;">取消</button>
+</div>
+
+<div class="modal fade img-original-modal" id="imgOriginalModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-body">
+        <img id="originalImg" src="" alt="图片原图">
+      </div>
+      <button type="button" class="close-btn" data-dismiss="modal">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/jquery.min.js"></script>
+<script src="/js/bootstrap.min.js"></script>
+
+<script>
+/* ================= 原有逻辑（未改动） ================= */
+
+let currentDeleteData = { album: "", image: "" };
+let longPressTimer = null;
+const LONG_PRESS_THRESHOLD = 500;
+let isLongPress = false;
+
+document.querySelectorAll('.image-link').forEach(link => {
+  link.addEventListener('click', e => {
+    if (document.getElementById('imageDeleteTip').style.display === 'block') {
+      e.preventDefault();
+      return;
+    }
+    if (!isLongPress) {
+      const originalImg = document.getElementById('originalImg');
+      originalImg.src = link.dataset.imgSrc;
+      $('#imgOriginalModal').modal('show');
+    }
+  });
+});
+
+document.querySelectorAll('.image-item').forEach(item => {
+  item.addEventListener('touchstart', () => {
+    isLongPress = false;
+    currentDeleteData = { album: item.dataset.album, image: item.dataset.image };
+    longPressTimer = setTimeout(() => {
+      isLongPress = true;
+      document.getElementById('imageDeleteTip').style.display = 'block';
+      $('#imgOriginalModal').modal('hide');
+    }, LONG_PRESS_THRESHOLD);
+  });
+  item.addEventListener('touchend', e => {
+    clearTimeout(longPressTimer);
+    if (isLongPress) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
+  item.addEventListener('touchcancel', () => {
+    clearTimeout(longPressTimer);
+    isLongPress = false;
+  });
+  item.addEventListener('mousedown', e => {
+    e.preventDefault();
+    currentDeleteData = { album: item.dataset.album, image: item.dataset.image };
+    longPressTimer = setTimeout(() => {
+      document.getElementById('imageDeleteTip').style.display = 'block';
+      $('#imgOriginalModal').modal('hide');
+    }, LONG_PRESS_THRESHOLD);
+  });
+  item.addEventListener('mouseup', () => clearTimeout(longPressTimer));
+  item.addEventListener('mouseleave', () => clearTimeout(longPressTimer));
+});
+
+document.getElementById('cancelDeleteImage').addEventListener('click', () => {
+  document.getElementById('imageDeleteTip').style.display = 'none';
+  currentDeleteData = { album: "", image: "" };
+  clearTimeout(longPressTimer);
+  isLongPress = false;
+});
+
+document.getElementById('confirmDeleteImage').addEventListener('click', () => {
+  if (!currentDeleteData.album || !currentDeleteData.image) return;
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = '/delete-image';
+  ['albumName','imageName'].forEach((n,i)=>{
+    const input=document.createElement('input');
+    input.type='hidden';
+    input.name=n;
+    input.value=i?currentDeleteData.image:currentDeleteData.album;
+    form.appendChild(input);
+  });
+  document.body.appendChild(form);
+  form.submit();
+});
+
+/* ================= 增强交互逻辑（稳定版） ================= */
+
+const originalImg = document.getElementById('originalImg');
+const modalEl = document.getElementById('imgOriginalModal');
+
+let scale = 1, tx = 0, ty = 0;
+let dragging = false, sx = 0, sy = 0;
+let pinchStartDist = 0, pinchStartScale = 1;
+
+function applyTransform() {
+  originalImg.style.transform =
+    `translate(${tx}px, ${ty}px) scale(${scale})`;
+}
+
+function resetTransform() {
+  scale = 1; tx = 0; ty = 0;
+  originalImg.style.transform = '';
+}
+
+$('#imgOriginalModal').on('shown.bs.modal hidden.bs.modal', resetTransform);
+
+/* 滚轮缩放 */
+originalImg.addEventListener('wheel', e => {
+  e.preventDefault();
+  scale = Math.min(Math.max(0.3, scale + (e.deltaY < 0 ? 0.1 : -0.1)), 5);
+  applyTransform();
+}, { passive:false });
+
+/* 拖拽 */
+originalImg.addEventListener('mousedown', e => {
+  dragging = true;
+  sx = e.clientX - tx;
+  sy = e.clientY - ty;
+  originalImg.classList.add('dragging');
+});
+document.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  tx = e.clientX - sx;
+  ty = e.clientY - sy;
+  applyTransform();
+});
+document.addEventListener('mouseup', () => {
+  dragging = false;
+  originalImg.classList.remove('dragging');
+});
+
+/* 双指缩放（移动端） */
+originalImg.addEventListener('touchstart', e => {
+  if (e.touches.length === 2) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    pinchStartDist = Math.hypot(dx, dy);
+    pinchStartScale = scale;
+  }
+});
+originalImg.addEventListener('touchmove', e => {
+  if (e.touches.length === 2) {
+    e.preventDefault();
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    scale = Math.min(Math.max(
+      0.3,
+      pinchStartScale * Math.hypot(dx, dy) / pinchStartDist
+    ), 5);
+    applyTransform();
+  }
+},{ passive:false });
+
+/* ESC 关闭 */
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') $('#imgOriginalModal').modal('hide');
+});
+
+/* 点击背景关闭 */
+modalEl.addEventListener('click', e => {
+  if (e.target.classList.contains('modal')) {
+    $('#imgOriginalModal').modal('hide');
+  }
+});
+</script>
+
+</body>
+</html>
