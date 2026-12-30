@@ -1,0 +1,90 @@
+name: build-photoalbum
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run unit tests
+        run: |
+          set -euxo pipefail
+          rustc --edition 2021 --test src/main.rs -o /tmp/photoalbum_tests
+          /tmp/photoalbum_tests --quiet
+
+  build:
+    name: Build ${{ matrix.output }}
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - box: wanos (玩客云 S805 / armv7l)
+            target: armv7-unknown-linux-musleabihf
+            output: photoalbum_wanos_armv7
+          - box: hinas (比特米盒 S905X / aarch64)
+            target: aarch64-unknown-linux-musl
+            output: photoalbum_hinas_aarch64
+          - box: wojiayun (我家云 L1 Pro RK3328 / aarch64)
+            target: aarch64-unknown-linux-musl
+            output: photoalbum_wojiayun_aarch64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Rust target
+        run: rustup target add ${{ matrix.target }}
+      - name: Build static binary for ${{ matrix.box }}
+        run: |
+          set -euxo pipefail
+          mkdir -p dist
+          rustc --edition 2021 -O -C strip=symbols -C linker=rust-lld \
+            -C link-self-contained=yes \
+            --target ${{ matrix.target }} src/main.rs -o dist/${{ matrix.output }}
+          file dist/${{ matrix.output }}
+          ls -lh dist/${{ matrix.output }}
+          test $(stat -c%s dist/${{ matrix.output }}) -gt 200000
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.output }}
+          path: dist/${{ matrix.output }}
+          if-no-files-found: error
+
+  release:
+    name: Publish combined Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Verify artifacts
+        run: |
+          set -euxo pipefail
+          ls -lh dist
+          for f in dist/*; do file "$f"; test -s "$f"; done
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA::7}"
+          TAG="v1.0-${SHORT_SHA}"
+          NOTES=$(printf 'photoalbum（Rust 版海纳思相册后端，沿用原前端）三盒子构建产物，commit %s：\n- photoalbum_wanos_armv7：玩客云 wanos（S805 / armv7l），armv7-unknown-linux-musleabihf 静态二进制\n- photoalbum_hinas_aarch64：比特米盒 HiNAS（S905X / aarch64），aarch64-unknown-linux-musl 静态二进制\n- photoalbum_wojiayun_aarch64：我家云 L1 Pro（RK3328 / aarch64），aarch64-unknown-linux-musl 静态二进制（与 hinas 同架构，二进制等价）\n\n用法：--bind 0.0.0.0 --port 8084 --data /opt/album [--uploads /mnt/sda1/photos]\n密码文件为 <data>/password.hash（兼容原 Go bcrypt $2a$ 哈希），相册根目录默认 <data>/uploads，可用 --uploads 指定外置照片目录，支持相册内递归列出子目录照片。\n' "$SHORT_SHA")
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+              --title "photoalbum $TAG" --notes "$NOTES" --latest
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest
